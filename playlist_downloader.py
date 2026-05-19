@@ -115,7 +115,7 @@ def _tracks_from_json_ld(soup: BeautifulSoup) -> list:
         try:
             data = json.loads(script.string or "")
             if isinstance(data, list):
-                data = next((d for d in data if d.get("@type") == "MusicPlaylist"), None)
+                data = next((d for d in data if isinstance(d, dict) and d.get("@type") == "MusicPlaylist"), None)
                 if not data:
                     continue
             if data.get("@type") != "MusicPlaylist":
