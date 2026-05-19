@@ -3,7 +3,7 @@ yt-dlp>=2024.1.0
 
 # HTTP client and HTML parser used for Apple Music playlist scraping
 requests>=2.31.0
-bautifulsoup4>=4.12.0
+beautifulsoup4>=4.12.0
 lxml>=5.0.0
 
 # Development and testing

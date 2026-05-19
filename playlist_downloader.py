@@ -8,10 +8,12 @@ each track from YouTube.
 
 Requirements:
     pip install yt-dlp requests beautifulsoup4 lxml
+    ffmpeg must be on PATH for MP3 conversion
 
 Usage:
     python playlist_downloader.py <URL> [options]
 """
+from __future__ import annotations
 
 import argparse
 import json
@@ -29,6 +31,7 @@ from bs4 import BeautifulSoup
 # Platform detection
 # ---------------------------------------------------------------------------
 
+
 def detect_platform(url: str) -> str:
     """Return 'youtube' or 'apple_music', or raise ValueError."""
     if "youtube.com" in url or "youtu.be" in url:
@@ -43,6 +46,7 @@ def detect_platform(url: str) -> str:
 # ---------------------------------------------------------------------------
 # yt-dlp option builders
 # ---------------------------------------------------------------------------
+
 
 def _ydl_opts_audio(output_template: str, audio_quality: str = "192") -> dict:
     return {
@@ -76,10 +80,15 @@ def _ydl_opts_video(output_template: str) -> dict:
 # YouTube downloader
 # ---------------------------------------------------------------------------
 
-def download_youtube_playlist(url: str, output_dir: str, audio_only: bool = True) -> None:
+
+def download_youtube_playlist(
+    url: str, output_dir: str, audio_only: bool = True
+) -> None:
     """Download every video in a YouTube playlist using yt-dlp."""
     output_template = str(Path(output_dir) / "%(playlist_index)s - %(title)s.%(ext)s")
-    opts = _ydl_opts_audio(output_template) if audio_only else _ydl_opts_video(output_template)
+    opts = (
+        _ydl_opts_audio(output_template) if audio_only else _ydl_opts_video(output_template)
+    )
 
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([url])
@@ -100,7 +109,7 @@ _AM_HEADERS = {
 }
 
 
-def _tracks_from_json_ld(soup: BeautifulSoup) -> list[dict]:
+def _tracks_from_json_ld(soup: BeautifulSoup) -> list:
     """Extract tracks from JSON-LD structured data embedded in the Apple Music page."""
     for script in soup.find_all("script", type="application/ld+json"):
         try:
@@ -130,15 +139,15 @@ def _tracks_from_json_ld(soup: BeautifulSoup) -> list[dict]:
     return []
 
 
-def _tracks_from_shoebox(soup: BeautifulSoup) -> list[dict]:
+def _tracks_from_shoebox(soup: BeautifulSoup) -> list:
     """Extract tracks from Apple Music's embedded shoebox JSON cache."""
-    tracks: list[dict] = []
+    tracks = []
 
     for script in soup.find_all("script", id="shoebox-media-api-cache-amp-music"):
         try:
             data = json.loads(script.string or "")
 
-            def _walk(obj: object) -> None:
+            def _walk(obj):
                 if isinstance(obj, dict):
                     if obj.get("type") == "songs":
                         attrs = obj.get("attributes", {})
@@ -160,7 +169,7 @@ def _tracks_from_shoebox(soup: BeautifulSoup) -> list[dict]:
     return []
 
 
-def get_apple_music_tracks(url: str) -> list[dict]:
+def get_apple_music_tracks(url: str) -> list:
     """
     Fetch an Apple Music playlist page and return track metadata.
     Returns a list of dicts: [{"title": str, "artist": str}, ...]
@@ -179,8 +188,9 @@ def get_apple_music_tracks(url: str) -> list[dict]:
 # YouTube search helper (used for Apple Music tracks)
 # ---------------------------------------------------------------------------
 
-def search_youtube(title: str, artist: str) -> str | None:
-    """Search YouTube for a track and return the first result URL."""
+
+def search_youtube(title: str, artist: str) -> str:
+    """Search YouTube for a track and return the first result URL, or empty string."""
     query = f"{artist} - {title} official audio" if artist else f"{title} official audio"
     opts = {"quiet": True, "no_warnings": True, "extract_flat": True}
 
@@ -193,12 +203,13 @@ def search_youtube(title: str, artist: str) -> str | None:
                     return f"https://www.youtube.com/watch?v={entry['id']}"
         except Exception:
             pass
-    return None
+    return ""
 
 
 # ---------------------------------------------------------------------------
 # Apple Music playlist downloader
 # ---------------------------------------------------------------------------
+
 
 def _safe_filename(name: str) -> str:
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip()
@@ -215,20 +226,16 @@ def download_apple_music_playlist(url: str, output_dir: str) -> None:
     tracks = get_apple_music_tracks(url)
 
     if not tracks:
-        print(
-            "\nNo tracks found. Apple Music pages require JavaScript, which means the server\n"
-            "may not have returned all track data in the initial HTML response.\n"
-            "\nTips:\n"
-            "  - Ensure the playlist is set to public.\n"
-            "  - Try running the script again (results can vary by region/cache).\n"
-        )
+        print("\nNo tracks found. Tips:")
+        print("  - Ensure the playlist is set to public.")
+        print("  - Try running the script again (results can vary by region/cache).")
         sys.exit(1)
 
     print(f"Found {len(tracks)} tracks. Downloading via YouTube...\n")
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
-    failed: list[str] = []
+    failed = []
 
     for i, track in enumerate(tracks, 1):
         title = track["title"]
@@ -239,7 +246,7 @@ def download_apple_music_playlist(url: str, output_dir: str) -> None:
 
         yt_url = search_youtube(title, artist)
         if not yt_url:
-            print(f"  Could not find on YouTube — skipping.\n")
+            print("  Could not find on YouTube — skipping.\n")
             failed.append(label)
             continue
 
@@ -255,7 +262,7 @@ def download_apple_music_playlist(url: str, output_dir: str) -> None:
                 print(f"  Download error: {exc}")
                 failed.append(label)
 
-        time.sleep(1)  # polite delay between requests
+        time.sleep(1)
         print()
 
     if failed:
@@ -269,6 +276,7 @@ def download_apple_music_playlist(url: str, output_dir: str) -> None:
 # ---------------------------------------------------------------------------
 # CLI entry point
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -284,12 +292,13 @@ examples:
   python playlist_downloader.py "https://youtube.com/playlist?list=PLxxxx" --video -o ~/Videos
 
   # Apple Music playlist — finds each track on YouTube, downloads as MP3
-  python playlist_downloader.py "https://music.apple.com/us/playlist/my-list/pl.xxxx" -o ~/Music
+  python playlist_downloader.py "https://music.apple.com/us/playlist/..." -o ~/Music
 """,
     )
     parser.add_argument("url", help="YouTube playlist URL or Apple Music playlist URL")
     parser.add_argument(
-        "-o", "--output",
+        "-o",
+        "--output",
         default="downloads",
         metavar="DIR",
         help="Output directory (default: downloads)",
