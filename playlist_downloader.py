@@ -125,10 +125,12 @@ def _tracks_from_json_ld(soup: BeautifulSoup) -> list:
             for item in data.get("track", []):
                 title = item.get("name", "").strip()
                 by_artist = item.get("byArtist", {})
-                if isinstance(by_artist, list):
-                    artist = by_artist[0].get("name", "").strip() if by_artist else ""
-                else:
+                if isinstance(by_artist, list) and by_artist:
+                    artist = by_artist[0].get("name", "").strip() if isinstance(by_artist[0], dict) else ""
+                elif isinstance(by_artist, dict):
                     artist = by_artist.get("name", "").strip()
+                else:
+                    artist = ""
                 if title:
                     tracks.append({"title": title, "artist": artist})
 
